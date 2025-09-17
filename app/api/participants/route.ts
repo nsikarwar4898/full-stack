@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
+import * as yup from "yup";
+import { participantSchema } from "@/app/lib/schemas/participantSchema";
 
 const prisma = new PrismaClient();
 
@@ -17,34 +19,30 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const { firstName, lastName, participation } = (await req.json()) as {
-      firstName: string;
-      lastName: string;
-      participation: number | string;
-    };
+    const data = await req.json();
 
-    if (!firstName || !lastName || !participation) {
-      return NextResponse.json(
-        {
-          error: "All fields (firstName, lastName, participation) are required",
-        },
-        { status: 400 }
-      );
-    }
+    const validatedData = await participantSchema.validate(data, {
+      abortEarly: false,
+    });
 
     const newParticipant = await prisma.participant.create({
-      data: {
-        firstName,
-        lastName,
-        participation: Number(participation),
-      },
+      data: validatedData,
     });
 
     return NextResponse.json(newParticipant, { status: 201 });
   } catch (error: unknown) {
+    if (error instanceof yup.ValidationError) {
+      const errors = error.inner.map((err) => ({
+        path: err.path,
+        message: err.message,
+      }));
+      return NextResponse.json({ errors }, { status: 400 });
+    }
+
     if (error instanceof Error) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
+
     return NextResponse.json({ error: "Unknown error" }, { status: 400 });
   }
 }
